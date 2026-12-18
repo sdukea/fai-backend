@@ -1,7 +1,18 @@
-from fastapi import FastAPI
+from typing import Annotated
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, StringConstraints
 
 app = FastAPI()
+
+Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+class TaskCreate(BaseModel):
+    title: Title
+
 
 tasks = [
     {"id": 1, "title": "Read the BE-01 brief", "done": True},
@@ -21,6 +32,19 @@ def not_found(task_id: int):
     return JSONResponse(status_code=404, content={"error": f"Task {task_id} not found"})
 
 
+def bad_request(message: str):
+    return JSONResponse(status_code=400, content={"error": message})
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request: Request, exc: RequestValidationError):
+    first = exc.errors()[0]
+    if first["type"] == "json_invalid":
+        return bad_request("Request body is not valid JSON")
+    field = ".".join(str(p) for p in first["loc"] if p not in ("body", "path", "query")) or "body"
+    return bad_request(f"{field}: {first['msg']}")
+
+
 @app.get("/")
 def root():
     return {"name": "Task API", "version": "1.0", "endpoints": ["/tasks"]}
@@ -34,6 +58,14 @@ def health():
 @app.get("/tasks")
 def list_tasks():
     return tasks
+
+
+@app.post("/tasks", status_code=201)
+def create_task(body: TaskCreate):
+    new_id = max((task["id"] for task in tasks), default=0) + 1
+    task = {"id": new_id, "title": body.title, "done": False}
+    tasks.append(task)
+    return task
 
 
 @app.get("/tasks/{task_id}")
