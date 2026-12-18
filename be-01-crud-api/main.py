@@ -1,9 +1,9 @@
 from typing import Annotated
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, StrictBool, StringConstraints
 
 app = FastAPI()
 
@@ -12,6 +12,11 @@ Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 class TaskCreate(BaseModel):
     title: Title
+
+
+class TaskUpdate(BaseModel):
+    title: Title | None = None
+    done: StrictBool | None = None
 
 
 tasks = [
@@ -74,3 +79,26 @@ def get_task(task_id: int):
     if task is None:
         return not_found(task_id)
     return task
+
+
+@app.put("/tasks/{task_id}")
+def update_task(task_id: int, body: TaskUpdate):
+    task = find_task(task_id)
+    if task is None:
+        return not_found(task_id)
+    changes = body.model_dump(exclude_unset=True)
+    if not changes:
+        return bad_request("Send title and/or done")
+    if any(value is None for value in changes.values()):
+        return bad_request("title and done cannot be null")
+    task.update(changes)
+    return task
+
+
+@app.delete("/tasks/{task_id}", status_code=204)
+def delete_task(task_id: int):
+    task = find_task(task_id)
+    if task is None:
+        return not_found(task_id)
+    tasks.remove(task)
+    return Response(status_code=204)
