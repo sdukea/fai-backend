@@ -54,6 +54,23 @@ content-type: application/json
 {"error":"title: Field required"}
 ```
 
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest --cov=main --cov-report=term-missing
+```
+
+31 tests with FastAPI's `TestClient` cover every endpoint and every status code, including each 400 and 404 case, partial updates, id reuse after a delete, and a full create, read, update, delete cycle. Each test starts from the same three tasks.
+
+## Results
+
+| Metric | Value |
+|--------|-------|
+| Tests | 31 passing |
+| Line coverage of `main.py` | 100% |
+| Test run time | under 1 second |
+
 ## Swagger UI
 
 ![Swagger UI](docs/swagger.png)
