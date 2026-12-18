@@ -8,7 +8,7 @@ My work for the Backend AI Engineering track of the FlyRank AI Internship. Each 
 
 | Week | Code | Assignment | Folder | Status |
 |------|------|------------|--------|--------|
-| 2 | BE-01 | Build your first CRUD API | [`be-01-crud-api/`](be-01-crud-api/) | Not started |
+| 2 | BE-01 | Build your first CRUD API | [`be-01-crud-api/`](be-01-crud-api/) | Complete |
 | 3 | BE-02 | Connecting to the database | [`be-02-database/`](be-02-database/) | Not started |
 | 3 | BE-04 | Containerize your stack | [`be-04-docker/`](be-04-docker/) | Not started |
 | 4 | BE-03 | Auth: login and protect | [`be-03-auth/`](be-03-auth/) | Not started |
