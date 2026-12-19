@@ -7,10 +7,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, StrictBool, StringConstraints
 
+from postgres_repository import PostgresTaskRepository
 from repository import SqliteTaskRepository
 
-DB_PATH = os.environ.get("TASKS_DB", "tasks.db")
-repo = SqliteTaskRepository(DB_PATH)
+DATABASE_URL = os.environ.get("DATABASE_URL")
+if DATABASE_URL:
+    repo = PostgresTaskRepository(DATABASE_URL)
+else:
+    repo = SqliteTaskRepository(os.environ.get("TASKS_DB", "tasks.db"))
 
 
 @asynccontextmanager

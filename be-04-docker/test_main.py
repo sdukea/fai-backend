@@ -1,8 +1,16 @@
+import os
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
 import main
+from postgres_repository import PostgresTaskRepository
 from repository import SqliteTaskRepository
+
+POSTGRES_URL = os.environ.get("TEST_DATABASE_URL")
+BACKENDS = ["sqlite", "postgres"] if POSTGRES_URL else ["sqlite"]
+SCHEMA = (Path(__file__).parent / "schema.sql").read_text()
 
 client = TestClient(main.app)
 SEED = [
@@ -12,11 +20,32 @@ SEED = [
 ]
 
 
-@pytest.fixture(autouse=True)
-def fresh_db(tmp_path, monkeypatch):
-    repo = SqliteTaskRepository(str(tmp_path / "test.db"))
+@pytest.fixture(scope="session")
+def postgres_repo():
+    repo = PostgresTaskRepository(POSTGRES_URL)
+    repo.pool.kwargs["prepare_threshold"] = None
     repo.init()
+    yield repo
+    repo.close()
+
+
+@pytest.fixture(autouse=True, params=BACKENDS)
+def fresh_db(request, tmp_path, monkeypatch):
+    if request.param == "sqlite":
+        repo = SqliteTaskRepository(str(tmp_path / "test.db"))
+        repo.init()
+    else:
+        repo = request.getfixturevalue("postgres_repo")
+        with repo.pool.connection() as conn:
+            conn.execute("DROP TABLE IF EXISTS tasks")
+            conn.execute(SCHEMA)
+            conn.commit()
     monkeypatch.setattr(main, "repo", repo)
+
+
+def sqlite_only():
+    if not isinstance(main.repo, SqliteTaskRepository):
+        pytest.skip("SQLite-specific behaviour")
 
 
 def test_root():
@@ -79,6 +108,7 @@ def test_create_after_delete_does_not_reuse_id():
 
 
 def test_create_in_empty_list_starts_at_1():
+    sqlite_only()
     for task in main.repo.list_all():
         main.repo.delete(task["id"])
     r = client.post("/tasks", json={"title": "First"})
@@ -170,12 +200,14 @@ def test_startup_creates_and_seeds_a_missing_database(tmp_path, monkeypatch):
 
 
 def test_seeding_twice_keeps_three_tasks():
+    sqlite_only()
     main.repo.init()
     main.repo.init()
     assert main.repo.list_all() == SEED
 
 
 def test_data_survives_a_new_repository_on_the_same_file():
+    sqlite_only()
     created = client.post("/tasks", json={"title": "Still here"}).json()
     reopened = SqliteTaskRepository(main.repo.path)
     assert reopened.get(created["id"]) == created
