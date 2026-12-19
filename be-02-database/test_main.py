@@ -159,3 +159,29 @@ def test_full_crud_cycle():
     assert client.put(f"/tasks/{task_id}", json={"done": True}).json()["done"] is True
     assert client.delete(f"/tasks/{task_id}").status_code == 204
     assert len(client.get("/tasks").json()) == 3
+
+
+def test_startup_creates_and_seeds_a_missing_database(tmp_path, monkeypatch):
+    path = tmp_path / "new.db"
+    monkeypatch.setattr(main, "repo", SqliteTaskRepository(str(path)))
+    with TestClient(main.app) as started:
+        assert path.exists()
+        assert started.get("/tasks").json() == SEED
+
+
+def test_seeding_twice_keeps_three_tasks():
+    main.repo.init()
+    main.repo.init()
+    assert main.repo.list_all() == SEED
+
+
+def test_data_survives_a_new_repository_on_the_same_file():
+    created = client.post("/tasks", json={"title": "Still here"}).json()
+    reopened = SqliteTaskRepository(main.repo.path)
+    assert reopened.get(created["id"]) == created
+
+
+def test_update_of_a_task_deleted_meanwhile_is_404(monkeypatch):
+    monkeypatch.setattr(main.repo, "update", lambda task_id, **changes: None)
+    r = client.put("/tasks/2", json={"done": True})
+    assert r.status_code == 404
