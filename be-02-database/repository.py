@@ -24,3 +24,11 @@ class SqliteTaskRepository:
         with transaction(self.path) as conn:
             row = conn.execute("SELECT id, title, done FROM tasks WHERE id = ?", (task_id,)).fetchone()
         return to_task(row) if row else None
+
+    def create(self, title):
+        with transaction(self.path) as conn:
+            row = conn.execute(
+                "INSERT INTO tasks (title, done) VALUES (?, 0) RETURNING id, title, done",
+                (title,),
+            ).fetchone()
+        return to_task(row)
