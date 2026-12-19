@@ -1,17 +1,22 @@
-import copy
-
 import pytest
 from fastapi.testclient import TestClient
 
 import main
+from repository import SqliteTaskRepository
 
 client = TestClient(main.app)
-SEED = copy.deepcopy(main.tasks)
+SEED = [
+    {"id": 1, "title": "Read the BE-01 brief", "done": True},
+    {"id": 2, "title": "Build the CRUD endpoints", "done": False},
+    {"id": 3, "title": "Push to GitHub", "done": False},
+]
 
 
 @pytest.fixture(autouse=True)
-def reset_tasks():
-    main.tasks[:] = copy.deepcopy(SEED)
+def fresh_db(tmp_path, monkeypatch):
+    repo = SqliteTaskRepository(str(tmp_path / "test.db"))
+    repo.init()
+    monkeypatch.setattr(main, "repo", repo)
 
 
 def test_root():
@@ -74,7 +79,8 @@ def test_create_after_delete_does_not_reuse_id():
 
 
 def test_create_in_empty_list_starts_at_1():
-    main.tasks.clear()
+    for task in main.repo.list_all():
+        main.repo.delete(task["id"])
     r = client.post("/tasks", json={"title": "First"})
     assert r.json()["id"] == 1
 
@@ -84,7 +90,7 @@ def test_create_invalid_title_is_400(body):
     r = client.post("/tasks", json=body)
     assert r.status_code == 400
     assert "error" in r.json()
-    assert len(main.tasks) == 3
+    assert len(main.repo.list_all()) == 3
 
 
 def test_create_invalid_json_is_400():

@@ -32,3 +32,17 @@ class SqliteTaskRepository:
                 (title,),
             ).fetchone()
         return to_task(row)
+
+    def update(self, task_id, title=None, done=None):
+        with transaction(self.path) as conn:
+            row = conn.execute(
+                "UPDATE tasks SET title = COALESCE(?, title), done = COALESCE(?, done) "
+                "WHERE id = ? RETURNING id, title, done",
+                (title, done, task_id),
+            ).fetchone()
+        return to_task(row) if row else None
+
+    def delete(self, task_id):
+        with transaction(self.path) as conn:
+            cursor = conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+        return cursor.rowcount == 1
