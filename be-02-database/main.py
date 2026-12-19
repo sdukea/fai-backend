@@ -1,3 +1,5 @@
+import os
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import FastAPI, Request, Response
@@ -5,7 +7,20 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, StrictBool, StringConstraints
 
-app = FastAPI(title="Task API", version="1.0")
+from repository import SqliteTaskRepository
+
+DB_PATH = os.environ.get("TASKS_DB", "tasks.db")
+repo = SqliteTaskRepository(DB_PATH)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    repo.init()
+    yield
+    repo.close()
+
+
+app = FastAPI(title="Task API", version="1.0", lifespan=lifespan)
 
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
@@ -31,19 +46,6 @@ class Error(BaseModel):
 
 NOT_FOUND = {404: {"model": Error, "description": "Task not found"}}
 BAD_INPUT = {400: {"model": Error, "description": "Invalid input"}}
-
-tasks = [
-    {"id": 1, "title": "Read the BE-01 brief", "done": True},
-    {"id": 2, "title": "Build the CRUD endpoints", "done": False},
-    {"id": 3, "title": "Push to GitHub", "done": False},
-]
-
-
-def find_task(task_id: int):
-    for task in tasks:
-        if task["id"] == task_id:
-            return task
-    return None
 
 
 def not_found(task_id: int):
@@ -76,22 +78,19 @@ def health():
 @app.get("/tasks", response_model=list[Task], summary="List all tasks")
 def list_tasks():
     """Return every task."""
-    return tasks
+    return repo.list_all()
 
 
 @app.post("/tasks", status_code=201, response_model=Task, responses=BAD_INPUT, summary="Create a task")
 def create_task(body: TaskCreate):
     """Create a task. Title is required."""
-    new_id = max((task["id"] for task in tasks), default=0) + 1
-    task = {"id": new_id, "title": body.title, "done": False}
-    tasks.append(task)
-    return task
+    return repo.create(body.title)
 
 
 @app.get("/tasks/{task_id}", response_model=Task, responses={**NOT_FOUND, **BAD_INPUT}, summary="Get one task")
 def get_task(task_id: int):
     """Return one task by id."""
-    task = find_task(task_id)
+    task = repo.get(task_id)
     if task is None:
         return not_found(task_id)
     return task
@@ -100,23 +99,22 @@ def get_task(task_id: int):
 @app.put("/tasks/{task_id}", response_model=Task, responses={**NOT_FOUND, **BAD_INPUT}, summary="Update a task")
 def update_task(task_id: int, body: TaskUpdate):
     """Update the title and/or done status of a task."""
-    task = find_task(task_id)
-    if task is None:
+    if repo.get(task_id) is None:
         return not_found(task_id)
     changes = body.model_dump(exclude_unset=True)
     if not changes:
         return bad_request("Send title and/or done")
     if any(value is None for value in changes.values()):
         return bad_request("title and done cannot be null")
-    task.update(changes)
+    task = repo.update(task_id, **changes)
+    if task is None:
+        return not_found(task_id)
     return task
 
 
 @app.delete("/tasks/{task_id}", status_code=204, responses={**NOT_FOUND, **BAD_INPUT}, summary="Delete a task")
 def delete_task(task_id: int):
     """Delete a task by id."""
-    task = find_task(task_id)
-    if task is None:
+    if not repo.delete(task_id):
         return not_found(task_id)
-    tasks.remove(task)
     return Response(status_code=204)

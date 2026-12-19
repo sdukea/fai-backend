@@ -1,0 +1,26 @@
+from db import init_db, transaction
+
+
+def to_task(row):
+    return {"id": row["id"], "title": row["title"], "done": bool(row["done"])}
+
+
+class SqliteTaskRepository:
+    def __init__(self, path):
+        self.path = path
+
+    def init(self):
+        init_db(self.path)
+
+    def close(self):
+        pass
+
+    def list_all(self):
+        with transaction(self.path) as conn:
+            rows = conn.execute("SELECT id, title, done FROM tasks ORDER BY id").fetchall()
+        return [to_task(row) for row in rows]
+
+    def get(self, task_id):
+        with transaction(self.path) as conn:
+            row = conn.execute("SELECT id, title, done FROM tasks WHERE id = ?", (task_id,)).fetchone()
+        return to_task(row) if row else None
