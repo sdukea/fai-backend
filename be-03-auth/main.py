@@ -1,11 +1,19 @@
 import logging
 import os
 from contextlib import asynccontextmanager
+from datetime import datetime
+from typing import Annotated
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, EmailStr, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from supabase import Client, ClientOptions, create_client
+from supabase_auth.errors import AuthApiError, AuthError, AuthWeakPasswordError
+from supabase_auth.types import User
 
 load_dotenv()
 
@@ -29,3 +37,88 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Auth API", version="1.0", lifespan=lifespan)
+
+SupabaseDep = Annotated[Client, Depends(get_supabase)]
+
+
+class Credentials(BaseModel):
+    email: EmailStr
+    password: Annotated[str, Field(min_length=1)]
+
+
+class Profile(BaseModel):
+    id: str
+    email: str | None
+    created_at: datetime
+
+
+class Tokens(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str
+    expires_in: int
+
+
+class Error(BaseModel):
+    error: str
+
+
+BAD_INPUT = {400: {"model": Error, "description": "Invalid input"}}
+NOT_AUTHORIZED = {401: {"model": Error, "description": "Missing, invalid or expired credentials"}}
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error_handler(request: Request, exc: StarletteHTTPException):
+    return JSONResponse(status_code=exc.status_code, content={"error": exc.detail}, headers=exc.headers)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request: Request, exc: RequestValidationError):
+    first = exc.errors()[0]
+    field = ".".join(str(p) for p in first["loc"] if p != "body") or "body"
+    return JSONResponse(status_code=400, content={"error": f"{field}: {first['msg']}"})
+
+
+@app.exception_handler(AuthError)
+async def auth_service_error_handler(request: Request, exc: AuthError):
+    if getattr(exc, "status", None) == 429:
+        return JSONResponse(status_code=429, content={"error": "Too many attempts, try again later"})
+    log.error("Supabase auth error: %s", exc)
+    return JSONResponse(status_code=503, content={"error": "Authentication service unavailable"})
+
+
+def is_rejection(exc: AuthError) -> bool:
+    return 400 <= exc.status < 500 and exc.status != 429
+
+
+def to_profile(user: User) -> Profile:
+    return Profile(id=user.id, email=user.email, created_at=user.created_at)
+
+
+@app.post("/auth/signup", status_code=201, response_model=Profile, responses=BAD_INPUT, summary="Create an account")
+def signup(body: Credentials, supabase: SupabaseDep):
+    """Register a new user with email and password."""
+    try:
+        result = supabase.auth.sign_up({"email": body.email, "password": body.password})
+    except (AuthApiError, AuthWeakPasswordError) as exc:
+        if not is_rejection(exc):
+            raise
+        raise HTTPException(status_code=400, detail=exc.message)
+    return to_profile(result.user)
+
+
+@app.post("/auth/login", response_model=Tokens, responses={**BAD_INPUT, **NOT_AUTHORIZED}, summary="Log in")
+def login(body: Credentials, supabase: SupabaseDep):
+    """Exchange email and password for an access token and a refresh token."""
+    try:
+        session = supabase.auth.sign_in_with_password({"email": body.email, "password": body.password}).session
+    except AuthApiError as exc:
+        if not is_rejection(exc):
+            raise
+        raise HTTPException(status_code=401, detail="Invalid login credentials")
+    return Tokens(
+        access_token=session.access_token,
+        refresh_token=session.refresh_token,
+        token_type=session.token_type,
+        expires_in=session.expires_in,
+    )
