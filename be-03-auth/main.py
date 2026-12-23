@@ -133,10 +133,16 @@ def public_info():
     return {"message": "Welcome stranger! This info is public."}
 
 
-@app.get("/protected/profile", responses=NOT_AUTHORIZED, summary="Your profile")
-def profile(authorization: Annotated[str | None, Header()] = None):
-    """Requires an access token in the Authorization header."""
+@app.get("/protected/profile", response_model=Profile, responses=NOT_AUTHORIZED, summary="Your profile")
+def profile(supabase: SupabaseDep, authorization: Annotated[str | None, Header()] = None):
+    """Return the logged-in user's id, email and sign-up time."""
     scheme, _, token = (authorization or "").partition(" ")
     if scheme.lower() != "bearer" or not token.strip():
         raise HTTPException(status_code=401, detail="Access token required", headers=UNAUTHORIZED)
-    return {"message": "Token received"}
+    try:
+        user = supabase.auth.get_user(token.strip()).user
+    except AuthApiError as exc:
+        if not is_rejection(exc):
+            raise
+        raise HTTPException(status_code=401, detail="Invalid or expired token", headers=UNAUTHORIZED)
+    return to_profile(user)
