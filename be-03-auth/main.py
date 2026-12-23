@@ -6,7 +6,7 @@ from typing import Annotated
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, EmailStr, Field
@@ -122,3 +122,21 @@ def login(body: Credentials, supabase: SupabaseDep):
         token_type=session.token_type,
         expires_in=session.expires_in,
     )
+
+
+UNAUTHORIZED = {"WWW-Authenticate": "Bearer"}
+
+
+@app.get("/public/info", summary="Public information")
+def public_info():
+    """Anyone can read this, no token needed."""
+    return {"message": "Welcome stranger! This info is public."}
+
+
+@app.get("/protected/profile", responses=NOT_AUTHORIZED, summary="Your profile")
+def profile(authorization: Annotated[str | None, Header()] = None):
+    """Requires an access token in the Authorization header."""
+    scheme, _, token = (authorization or "").partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        raise HTTPException(status_code=401, detail="Access token required", headers=UNAUTHORIZED)
+    return {"message": "Token received"}
