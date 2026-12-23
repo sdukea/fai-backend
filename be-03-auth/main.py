@@ -127,6 +127,28 @@ def login(body: Credentials, supabase: SupabaseDep):
 UNAUTHORIZED = {"WWW-Authenticate": "Bearer"}
 
 
+def access_token(authorization: Annotated[str | None, Header()] = None) -> str:
+    scheme, _, token = (authorization or "").partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        raise HTTPException(status_code=401, detail="Access token required", headers=UNAUTHORIZED)
+    return token.strip()
+
+
+Token = Annotated[str, Depends(access_token)]
+
+
+def current_user(token: Token, supabase: SupabaseDep) -> User:
+    try:
+        return supabase.auth.get_user(token).user
+    except AuthApiError as exc:
+        if not is_rejection(exc):
+            raise
+        raise HTTPException(status_code=401, detail="Invalid or expired token", headers=UNAUTHORIZED)
+
+
+CurrentUser = Annotated[User, Depends(current_user)]
+
+
 @app.get("/public/info", summary="Public information")
 def public_info():
     """Anyone can read this, no token needed."""
@@ -134,15 +156,24 @@ def public_info():
 
 
 @app.get("/protected/profile", response_model=Profile, responses=NOT_AUTHORIZED, summary="Your profile")
-def profile(supabase: SupabaseDep, authorization: Annotated[str | None, Header()] = None):
+def profile(user: CurrentUser):
     """Return the logged-in user's id, email and sign-up time."""
-    scheme, _, token = (authorization or "").partition(" ")
-    if scheme.lower() != "bearer" or not token.strip():
-        raise HTTPException(status_code=401, detail="Access token required", headers=UNAUTHORIZED)
-    try:
-        user = supabase.auth.get_user(token.strip()).user
-    except AuthApiError as exc:
-        if not is_rejection(exc):
-            raise
-        raise HTTPException(status_code=401, detail="Invalid or expired token", headers=UNAUTHORIZED)
     return to_profile(user)
+
+
+@app.get("/protected/dashboard", responses=NOT_AUTHORIZED, summary="Your dashboard")
+def dashboard(user: CurrentUser):
+    """A second protected route, guarded by the same dependency."""
+    return {"message": f"Welcome back, {user.email}", "user_id": user.id}
+
+
+@app.post(
+    "/auth/logout",
+    status_code=204,
+    dependencies=[Depends(current_user)],
+    responses=NOT_AUTHORIZED,
+    summary="Log out",
+)
+def logout(token: Token, supabase: SupabaseDep):
+    """End this session on Supabase."""
+    supabase.auth.admin.sign_out(token, "local")
