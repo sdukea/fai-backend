@@ -6,9 +6,10 @@ from typing import Annotated
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from supabase import Client, ClientOptions, create_client
@@ -125,13 +126,13 @@ def login(body: Credentials, supabase: SupabaseDep):
 
 
 UNAUTHORIZED = {"WWW-Authenticate": "Bearer"}
+bearer = HTTPBearer(auto_error=False, description="Paste the access_token from POST /auth/login")
 
 
-def access_token(authorization: Annotated[str | None, Header()] = None) -> str:
-    scheme, _, token = (authorization or "").partition(" ")
-    if scheme.lower() != "bearer" or not token.strip():
+def access_token(credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> str:
+    if credentials is None:
         raise HTTPException(status_code=401, detail="Access token required", headers=UNAUTHORIZED)
-    return token.strip()
+    return credentials.credentials
 
 
 Token = Annotated[str, Depends(access_token)]
