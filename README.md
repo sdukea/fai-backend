@@ -13,7 +13,7 @@ My work for the Backend AI Engineering track of the FlyRank AI Internship. Each 
 | 3 | BE-04 | Containerize your stack | [`be-04-docker/`](be-04-docker/) | Complete |
 | 4 | BE-03 | Auth: login and protect | [`be-03-auth/`](be-03-auth/) | Complete |
 | 5 | BE-05 | The polite scraper | [`be-05-scraper/`](be-05-scraper/) | Complete |
-| 6 | BE-07 | Connect to an AI API | [`be-07-llm-api/`](be-07-llm-api/) | Not started |
+| 6 | BE-07 | Connect to an AI API | [`be-07-llm-api/`](be-07-llm-api/) | Complete |
 | 7 | BE-06 | Your first background job | [`be-06-background-job/`](be-06-background-job/) | Not started |
 | 7 | BE-08 | PDF report generator | [`be-08-pdf-reports/`](be-08-pdf-reports/) | Not started |
 | 7 | BE-09 | AI decision flow | [`be-09-ai-decision-flow/`](be-09-ai-decision-flow/) | Not started |

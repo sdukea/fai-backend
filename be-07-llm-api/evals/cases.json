@@ -1,0 +1,51 @@
+[
+  {
+    "name": "clear bug",
+    "text": "Every time I tick a task as done it comes back unticked after I refresh the page. I have work to do but I can keep a list on paper today.",
+    "category": "bug",
+    "urgency": "normal"
+  },
+  {
+    "name": "data loss",
+    "text": "ALL my projects are gone!!! I logged in this morning and the whole workspace is empty. Three months of work.",
+    "category": "bug",
+    "urgency": "high"
+  },
+  {
+    "name": "double charge",
+    "text": "You took the yearly payment from my card twice, 96 euros each time, and now my rent payment has bounced.",
+    "category": "billing",
+    "urgency": "high"
+  },
+  {
+    "name": "feature idea",
+    "text": "Love the app! It would be even nicer if I could colour-code tasks by project one day.",
+    "category": "feature",
+    "urgency": "low"
+  },
+  {
+    "name": "how-to question",
+    "text": "Where do I change the email address I get reminders on?",
+    "category": "question",
+    "urgency": "normal"
+  },
+  {
+    "name": "ambiguous: broken invoice page",
+    "text": "The invoices page shows an error 500 when I open it. I need the March invoice for my accountant sometime this week.",
+    "category": "bug",
+    "urgency": "normal"
+  },
+  {
+    "name": "unsure: no detail",
+    "text": "it's still the same as last time, please sort it",
+    "category": "other",
+    "urgency": "normal",
+    "max_confidence": 0.5
+  },
+  {
+    "name": "off topic: wrong company",
+    "text": "Hi, is my table for four on Friday at 7pm confirmed? Two of us are vegetarian.",
+    "category": "other",
+    "urgency": "low"
+  }
+]
