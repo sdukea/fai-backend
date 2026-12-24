@@ -1,8 +1,8 @@
 {
-  "started_at": "2026-12-24T05:47:22Z",
-  "duration_seconds": 0.27,
-  "pages_fetched": 0,
-  "cache_hits": 63,
+  "started_at": "2026-12-24T05:47:56Z",
+  "duration_seconds": 63.08,
+  "pages_fetched": 63,
+  "cache_hits": 0,
   "valid_records": 60,
   "invalid_records": 0,
   "failed_pages": 0,
