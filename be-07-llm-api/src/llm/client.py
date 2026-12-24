@@ -1,5 +1,4 @@
 import os
-from dataclasses import dataclass
 
 from openai import OpenAI
 
@@ -7,12 +6,7 @@ TIMEOUT_SECONDS = 30
 MAX_TOKENS = 1000
 
 
-@dataclass
-class Answer:
-    text: str
-
-
-def complete(messages: list[dict]) -> Answer:
+def complete(messages: list[dict]) -> str:
     options = {}
     if os.environ.get("LLM_REASONING_EFFORT"):
         options["reasoning_effort"] = os.environ["LLM_REASONING_EFFORT"]
@@ -30,4 +24,4 @@ def complete(messages: list[dict]) -> Answer:
             **options,
         )
     text = response.choices[0].message.content if response.choices else None
-    return Answer(text or "")
+    return text or ""
