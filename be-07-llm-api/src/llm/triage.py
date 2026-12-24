@@ -1,7 +1,8 @@
 import json
+import time
 from pathlib import Path
 
-from llm.client import complete
+from llm.client import TOTAL_SECONDS, complete
 from llm.logs import write_log
 from llm.parse import BadAnswer, parse_answer
 from llm.schema import Triage
@@ -32,13 +33,14 @@ def repair_messages(messages: list[dict], broken: str, problem: str) -> list[dic
 
 def triage(text: str) -> Triage:
     messages = build_messages(text)
-    first = complete(messages)
+    deadline = time.monotonic() + TOTAL_SECONDS
+    first = complete(messages, PROMPT_VERSION, 0, deadline)
     try:
         return parse_answer(first)
     except BadAnswer as exc:
         problem = str(exc)
 
-    second = complete(repair_messages(messages, first, problem))
+    second = complete(repair_messages(messages, first, problem), PROMPT_VERSION, 1, deadline)
     try:
         return parse_answer(second)
     except BadAnswer as exc:

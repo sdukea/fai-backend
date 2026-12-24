@@ -33,3 +33,10 @@ STUB = Triage(
     confidence=0.9,
     reason="Sample answer from stub mode; no model was called.",
 )
+
+FALLBACK = Triage(
+    category=Category.other,
+    urgency=Urgency.normal,
+    confidence=0,
+    reason="Automatic triage is switched off; a person needs to read this.",
+)
