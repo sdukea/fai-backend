@@ -1,4 +1,8 @@
+import argparse
 import json
+import sys
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -13,14 +17,24 @@ START_URL = "https://books.toscrape.com/catalogue/page-1.html"
 MAX_PAGES = 3
 
 
-def discover(fetcher: Fetcher) -> list[tuple[str, str]]:
+def log_failure(failures: list[dict], url: str, exc: Exception) -> None:
+    reason = f"{type(exc).__name__}: {exc}"
+    print(f"FAILED {url} {reason}")
+    failures.append({"url": url, "reason": reason})
+
+
+def discover(fetcher: Fetcher, failures: list[dict]) -> list[tuple[str, str]]:
     found = []
     page_url = START_URL
     pages = 0
     while page_url and pages < MAX_PAGES:
-        page = fetcher.get(page_url, f"catalogue-page-{pages + 1}.html")
+        try:
+            page = fetcher.get(page_url, f"catalogue-page-{pages + 1}.html")
+            books, next_url = parse_catalogue(page.html, page_url)
+        except Exception as exc:
+            log_failure(failures, page_url, exc)
+            break
         pages += 1
-        books, next_url = parse_catalogue(page.html, page_url)
         found += [(book_url, page_url) for book_url in books]
         page_url = next_url
     sources = {}
@@ -71,13 +85,44 @@ def write_json(path: Path, data) -> None:
     partial.replace(path)
 
 
-def main():
-    fetcher = Fetcher(ROOT / "cache")
-    records = [collect(fetcher, url, source) for url, source in discover(fetcher)]
+def run(extra_urls: list[str], cache_dir: Path, output_dir: Path) -> dict:
+    started_at = datetime.now(timezone.utc)
+    clock = time.monotonic()
+    fetcher = Fetcher(cache_dir)
+    failures = []
+    books = discover(fetcher, failures) + [(url, START_URL) for url in extra_urls]
+    records = []
+    for book_url, source_page in books:
+        try:
+            records.append(collect(fetcher, book_url, source_page))
+        except Exception as exc:
+            log_failure(failures, book_url, exc)
     valid, invalid = validate(records)
-    write_json(ROOT / "output" / "books.json", valid)
-    write_json(ROOT / "output" / "errors.json", invalid)
-    print(f"detail_pages={len(records)} valid={len(valid)} invalid={len(invalid)}")
+    report = {
+        "started_at": started_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "duration_seconds": round(time.monotonic() - clock, 2),
+        "pages_fetched": fetcher.pages_fetched,
+        "cache_hits": fetcher.cache_hits,
+        "valid_records": len(valid),
+        "invalid_records": len(invalid),
+        "failed_pages": len(failures),
+        "failures": failures,
+    }
+    if valid:
+        write_json(output_dir / "books.json", valid)
+    write_json(output_dir / "errors.json", invalid)
+    write_json(output_dir / "run-report.json", report)
+    return report
+
+
+def main():
+    options = argparse.ArgumentParser(description="Collect 60 books from books.toscrape.com")
+    options.add_argument("--extra-url", action="append", default=[], help="add a book URL, for testing failures")
+    args = options.parse_args()
+    report = run(args.extra_url, ROOT / "cache", ROOT / "output")
+    print(json.dumps(report, indent=2))
+    if not report["valid_records"]:
+        sys.exit("No valid records, books.json was not updated")
 
 
 if __name__ == "__main__":

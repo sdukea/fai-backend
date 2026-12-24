@@ -8,6 +8,8 @@ import requests
 USER_AGENT = "FlyRankInternship-A9/1.0 (+https://github.com/sdukea/fai-backend)"
 TIMEOUT_SECONDS = 10
 DELAY_SECONDS = 0.5
+RETRY_WAIT_SECONDS = 2
+ALLOWED_PREFIX = "https://books.toscrape.com/"
 
 
 class FetchError(Exception):
@@ -31,6 +33,8 @@ class Fetcher:
         self.session = requests.Session()
         self.session.headers["User-Agent"] = USER_AGENT
         self.last_request = None
+        self.pages_fetched = 0
+        self.cache_hits = 0
 
     def request(self, url: str) -> requests.Response:
         if self.last_request is not None:
@@ -40,18 +44,37 @@ class Fetcher:
         finally:
             self.last_request = time.monotonic()
 
+    def download(self, url: str) -> bytes:
+        for attempt in (1, 2):
+            try:
+                response = self.request(url)
+            except (requests.Timeout, requests.ConnectionError) as exc:
+                reason = type(exc).__name__
+            else:
+                if response.status_code == 200:
+                    return response.content
+                reason = f"HTTP {response.status_code}"
+                if response.status_code < 500:
+                    break
+            if attempt == 1:
+                print(f"RETRY {url} {reason}")
+                time.sleep(RETRY_WAIT_SECONDS)
+        raise FetchError(reason)
+
     def get(self, url: str, cache_name: str) -> Page:
         path = self.cache_dir / cache_name
         if path.exists():
             html = path.read_bytes()
+            self.cache_hits += 1
             print(f"CACHE HIT {url} {len(html)} bytes")
             return Page(html, saved_at(path))
-        response = self.request(url)
-        if response.status_code != 200:
-            raise FetchError(f"HTTP {response.status_code}")
+        if not url.startswith(ALLOWED_PREFIX):
+            raise FetchError("outside the allowed site")
+        html = self.download(url)
+        self.pages_fetched += 1
         path.parent.mkdir(parents=True, exist_ok=True)
         partial = path.with_suffix(".part")
-        partial.write_bytes(response.content)
+        partial.write_bytes(html)
         partial.replace(path)
-        print(f"FETCH {url} {len(response.content)} bytes")
-        return Page(response.content, saved_at(path))
+        print(f"FETCH {url} {len(html)} bytes")
+        return Page(html, saved_at(path))
