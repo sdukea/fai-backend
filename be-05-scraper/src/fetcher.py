@@ -1,4 +1,6 @@
 import time
+from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
 import requests
@@ -10,6 +12,17 @@ DELAY_SECONDS = 0.5
 
 class FetchError(Exception):
     pass
+
+
+@dataclass
+class Page:
+    html: bytes
+    fetched_at: str
+
+
+def saved_at(path: Path) -> str:
+    saved = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
+    return saved.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class Fetcher:
@@ -27,16 +40,18 @@ class Fetcher:
         finally:
             self.last_request = time.monotonic()
 
-    def get(self, url: str, cache_name: str) -> bytes:
+    def get(self, url: str, cache_name: str) -> Page:
         path = self.cache_dir / cache_name
         if path.exists():
             html = path.read_bytes()
             print(f"CACHE HIT {url} {len(html)} bytes")
-            return html
+            return Page(html, saved_at(path))
         response = self.request(url)
         if response.status_code != 200:
             raise FetchError(f"HTTP {response.status_code}")
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(response.content)
+        partial = path.with_suffix(".part")
+        partial.write_bytes(response.content)
+        partial.replace(path)
         print(f"FETCH {url} {len(response.content)} bytes")
-        return response.content
+        return Page(response.content, saved_at(path))
