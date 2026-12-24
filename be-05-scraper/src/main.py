@@ -2,8 +2,11 @@ import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from pydantic import ValidationError
+
 from fetcher import Fetcher
 from parser import parse_book, parse_catalogue
+from schema import Book, parse_price
 
 ROOT = Path(__file__).resolve().parent.parent
 START_URL = "https://books.toscrape.com/catalogue/page-1.html"
@@ -38,6 +41,7 @@ def collect(fetcher: Fetcher, book_url: str, source_page: str) -> dict:
         "title": fields["title"],
         "product_url": book_url,
         "price_text": fields["price_text"],
+        "price_gbp": parse_price(fields["price_text"]),
         "availability_text": fields["availability_text"],
         "rating_text": fields["rating_text"],
         "description": fields["description"],
@@ -46,11 +50,34 @@ def collect(fetcher: Fetcher, book_url: str, source_page: str) -> dict:
     }
 
 
+def validate(records: list[dict]) -> tuple[list[dict], list[dict]]:
+    valid = {}
+    invalid = []
+    for record in records:
+        try:
+            book = Book.model_validate(record)
+        except ValidationError as exc:
+            reasons = [f"{'.'.join(map(str, error['loc']))}: {error['msg']}" for error in exc.errors()]
+            invalid.append({"product_url": record["product_url"], "reasons": reasons, "record": record})
+        else:
+            valid[book.product_url] = book.model_dump(mode="json")
+    return list(valid.values()), invalid
+
+
+def write_json(path: Path, data) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_suffix(".part")
+    partial.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    partial.replace(path)
+
+
 def main():
     fetcher = Fetcher(ROOT / "cache")
     records = [collect(fetcher, url, source) for url, source in discover(fetcher)]
-    print(json.dumps(records[0], indent=2, ensure_ascii=False))
-    print(f"detail_pages={len(records)}")
+    valid, invalid = validate(records)
+    write_json(ROOT / "output" / "books.json", valid)
+    write_json(ROOT / "output" / "errors.json", invalid)
+    print(f"detail_pages={len(records)} valid={len(valid)} invalid={len(invalid)}")
 
 
 if __name__ == "__main__":
